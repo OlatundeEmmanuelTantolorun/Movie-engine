@@ -1,10 +1,15 @@
+import process from "node:process";
 export default async function handler(request, response) {
   const API_KEY = process.env.TMDB_API_KEY;
-  const BASE_URL = "https://api.themoviedb.org/3";
+  const BASE_URL = (process.env.TMDB_API_URL || "https://api.themoviedb.org/3").replace(/\/$/, "");
 
   const { endpoint, query } = request.query;
 
-  if (!endpoint) {
+  if (!API_KEY) {
+    return response.status(500).json({ error: "TMDB_API_KEY is not configured on the server" });
+  }
+
+  if (!endpoint || !endpoint.startsWith("/") || endpoint.includes("..")) {
     return response
       .status(400)
       .json({ error: "Endpoint parameter is required" });

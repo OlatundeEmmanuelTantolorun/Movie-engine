@@ -16,12 +16,16 @@ import {
   fetchMovieDetails,
   fetchMovieTrailer,
   fetchMovieReviews,
+  fetchMovieRecommendations,
   fetchSimilarMovies,
 } from "../services/api";
 
-import MovieCard from "../components/MovieCard";
-import { useMovieContext } from "../context/MovieContext";
+import { MovieDetailsSkeleton } from "../components/LoadingSkeletons";
+import MovieCarousel from "../components/MovieCarousel";
+import ScrollReveal from "../components/ScrollReveal";
+import { useMovieContext } from "../context/useMovieContext";
 import { toast } from "react-toastify";
+import MediaImage from "../components/MediaImage";
 
 const MovieDetails = () => {
   const { id } = useParams();
@@ -49,12 +53,18 @@ const MovieDetails = () => {
 
   const handleWatchTrailer = async () => {
     if (!trailerKey) {
-      const key = await fetchMovieTrailer(movie.id);
-      if (key) {
-        setTrailerKey(key);
-        setIsModalOpen(true);
-      } else {
-        toast.error("Sorry, no trailer available.");
+      try {
+        const key = await fetchMovieTrailer(movie.id);
+        if (key) {
+          setTrailerKey(key);
+          setIsModalOpen(true);
+        } else {
+          toast.info("Sorry, no trailer is available for this movie.");
+        }
+      } catch (error) {
+        toast.error(
+          error.message || "Unable to load the trailer. Please try again.",
+        );
       }
     } else {
       setIsModalOpen(true);
@@ -67,17 +77,54 @@ const MovieDetails = () => {
         setLoading(true);
         setTrailerKey(null);
 
-        const [movieData, reviewsData, similarData] = await Promise.all([
-          fetchMovieDetails(id),
-          fetchMovieReviews(id),
-          fetchSimilarMovies(id),
-        ]);
+        const [movieData, reviewsData, recommendationData, similarData] =
+          await Promise.all([
+            fetchMovieDetails(id),
+            fetchMovieReviews(id),
+            fetchMovieRecommendations(id).catch(() => []),
+            fetchSimilarMovies(id).catch(() => []),
+          ]);
 
         setMovie(movieData);
         setReviews(reviewsData);
-        setSimilarMovies(similarData);
+        const genreIds = new Set(
+          (movieData.genres || []).map((genre) => genre.id),
+        );
+        const candidates = [...recommendationData, ...similarData];
+        const seen = new Set();
+        const relevant = candidates
+          .filter((candidate) => {
+            if (
+              !candidate?.id ||
+              seen.has(candidate.id) ||
+              candidate.id === Number(id)
+            )
+              return false;
+            seen.add(candidate.id);
+            const overlap = (candidate.genre_ids || []).filter((genreId) =>
+              genreIds.has(genreId),
+            ).length;
+            return genreIds.size === 0 || overlap > 0;
+          })
+          .sort((a, b) => {
+            const overlapA = (a.genre_ids || []).filter((genreId) =>
+              genreIds.has(genreId),
+            ).length;
+            const overlapB = (b.genre_ids || []).filter((genreId) =>
+              genreIds.has(genreId),
+            ).length;
+            return (
+              overlapB - overlapA || (b.popularity || 0) - (a.popularity || 0)
+            );
+          })
+          .slice(0, 12);
+        setSimilarMovies(relevant);
       } catch (err) {
-        console.error(err);
+        console.error("Failed to load movie details:", err);
+        toast.error(
+          err.message || "Unable to load this movie. Please try again.",
+        );
+        setMovie(null);
       } finally {
         setLoading(false);
       }
@@ -89,23 +136,18 @@ const MovieDetails = () => {
 
   if (loading) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-4 border-red-600 border-t-transparent rounded-full animate-spin" />
-          <p className="text-neutral-400 font-medium text-sm">
-            Loading details...
-          </p>
-        </div>
+      <div className="min-h-screen">
+        <MovieDetailsSkeleton />
       </div>
     );
   }
 
   if (!movie) {
     return (
-      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center gap-4">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
         <p className="text-neutral-400 text-lg">Movie not found.</p>
         <button
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/discover")}
           className="px-5 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-sm font-semibold transition"
         >
           Return Home
@@ -116,17 +158,18 @@ const MovieDetails = () => {
 
   return (
     <main className="w-full">
-      <section className="relative w-full h-[calc(100vh-4rem)] min-h-[550px] overflow-hidden">
-        <img
+      <section className="relative h-[100svh] min-h-screen w-full overflow-hidden bg-neutral-950">
+        <MediaImage
           src={
             movie.backdrop_path
               ? `https://image.tmdb.org/t/p/original${movie.backdrop_path}`
               : movie.poster_path
                 ? `https://image.tmdb.org/t/p/original${movie.poster_path}`
-                : "/src/assets/hero.png"
+                : null
           }
           alt={movie.title}
-          className="absolute inset-0 w-full h-full object-cover"
+          className="hero-backdrop absolute inset-0 h-full w-full object-cover object-center"
+          fallbackLabel="Backdrop unavailable"
         />
 
         {/* Gradient Overlays for readability */}
@@ -134,17 +177,29 @@ const MovieDetails = () => {
         <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/50 to-transparent" />
         <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent" />
 
+        {/* Minimal Back Button - Positioned at the top */}
+        <div className="absolute top-3 sm:top-3 left-0 right-0 z-20">
+          <div className="w-full max-w-7xl mx-auto px-6 md:px-12">
+            <button
+              onClick={() =>
+                window.history.state?.idx > 0
+                  ? navigate(-1)
+                  : navigate("/discover")
+              }
+              className="group inline-flex items-center gap-2 text-neutral-300 hover:text-white transition-colors duration-200 text-sm font-medium cursor-pointer"
+            >
+              <FiArrowLeft
+                size={18}
+                className="transition-transform duration-200 group-hover:-translate-x-1"
+              />
+              <span>Back</span>
+            </button>
+          </div>
+        </div>
+
         <div className="relative z-10 h-full flex items-end">
           <div className="w-full max-w-7xl mx-auto px-6 md:px-12 pb-12 lg:pb-14">
             <div className="max-w-3xl">
-              <button
-                onClick={() => navigate(-1)}
-                className="mb-6 inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/10 px-4 py-2 rounded-lg text-sm font-medium transition duration-200"
-              >
-                <FiArrowLeft size={16} />
-                <span>Back</span>
-              </button>
-
               <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-white leading-tight">
                 {movie.title}
               </h1>
@@ -192,101 +247,106 @@ const MovieDetails = () => {
         </div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-6 md:px-12 py-16">
-        <div className="grid lg:grid-cols-[280px_1fr] gap-10 items-start">
-          <div className="w-full max-w-xs mx-auto lg:mx-0 rounded-2xl overflow-hidden border border-neutral-800 shadow-2xl">
-            <img
-              src={
-                movie.poster_path
-                  ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
-                  : "/src/assets/hero.png"
-              }
-              alt={movie.title}
-              className="w-full h-auto object-cover"
-            />
-          </div>
-
-          <div>
-            <h2 className="text-2xl font-bold mb-6 text-neutral-100">
-              Movie Details
-            </h2>
-
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <DetailCard label="Original Title" value={movie.original_title} />
-              <DetailCard label="Status" value={movie.status} />
-              <DetailCard
-                icon={<FiClock className="text-red-500" />}
-                label="Runtime"
-                value={`${movie.runtime || "N/A"} mins`}
-              />
-              <DetailCard
-                icon={<FiCalendar className="text-red-500" />}
-                label="Release Date"
-                value={movie.release_date || "N/A"}
-              />
-              <DetailCard
-                icon={<FiGlobe className="text-red-500" />}
-                label="Original Language"
-                value={movie.original_language?.toUpperCase()}
-              />
-              <DetailCard
-                icon={<FiStar className="text-yellow-400" />}
-                label="Rating"
-                value={`${movie.vote_average?.toFixed(1)} / 10`}
+      <ScrollReveal>
+        <section className="max-w-7xl mx-auto px-6 md:px-12 py-16">
+          <div className="grid lg:grid-cols-[280px_1fr] gap-10 items-start">
+            <div className="w-full max-w-xs mx-auto lg:mx-0 rounded-2xl overflow-hidden border border-neutral-800 shadow-2xl">
+              <MediaImage
+                src={
+                  movie.poster_path
+                    ? `https://image.tmdb.org/t/p/w500${movie.poster_path}`
+                    : null
+                }
+                alt={movie.title}
+                className="w-full h-auto object-contain"
               />
             </div>
+
+            <div>
+              <h2 className="text-2xl font-bold mb-6 text-neutral-100">
+                Movie Details
+              </h2>
+
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <DetailCard
+                  label="Original Title"
+                  value={movie.original_title}
+                />
+                <DetailCard label="Status" value={movie.status} />
+                <DetailCard
+                  icon={<FiClock className="text-red-500" />}
+                  label="Runtime"
+                  value={`${movie.runtime || "N/A"} mins`}
+                />
+                <DetailCard
+                  icon={<FiCalendar className="text-red-500" />}
+                  label="Release Date"
+                  value={movie.release_date || "N/A"}
+                />
+                <DetailCard
+                  icon={<FiGlobe className="text-red-500" />}
+                  label="Original Language"
+                  value={movie.original_language?.toUpperCase()}
+                />
+                <DetailCard
+                  icon={<FiStar className="text-yellow-400" />}
+                  label="Rating"
+                  value={`${movie.vote_average?.toFixed(1)} / 10`}
+                />
+              </div>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/*  REVIEWS SECTION  */}
-      <section className="max-w-7xl mx-auto px-6 md:px-12 py-8 border-t border-neutral-900">
-        <h2 className="text-2xl font-bold mb-6 text-neutral-100">Reviews</h2>
+      <ScrollReveal>
+        <section className="max-w-7xl mx-auto px-6 md:px-12 py-8 border-t border-neutral-900">
+          <h2 className="text-2xl font-bold mb-6 text-neutral-100">Reviews</h2>
 
-        {reviews.length === 0 ? (
-          <p className="text-neutral-500 text-sm">
-            No reviews available for this movie.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {reviews.slice(0, 5).map((review) => (
-              <div
-                key={review.id}
-                className="bg-neutral-900/60 rounded-xl p-5 border border-neutral-800/80"
-              >
-                <div className="flex justify-between items-center mb-3">
-                  <h3 className="font-semibold text-neutral-200">
-                    {review.author}
-                  </h3>
-                  <span className="flex items-center gap-1 text-xs text-yellow-400 bg-neutral-800 px-2.5 py-1 rounded-full border border-neutral-700">
-                    <FiStar size={12} />
-                    {review.author_details?.rating ?? "N/A"}
-                  </span>
+          {reviews.length === 0 ? (
+            <p className="text-neutral-500 text-sm">
+              No reviews available for this movie.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {reviews.slice(0, 5).map((review) => (
+                <div
+                  key={review.id}
+                  className="bg-neutral-900/60 rounded-xl p-5 border border-neutral-800/80"
+                >
+                  <div className="flex justify-between items-center mb-3">
+                    <h3 className="font-semibold text-neutral-200">
+                      {review.author}
+                    </h3>
+                    <span className="flex items-center gap-1 text-xs text-yellow-400 bg-neutral-800 px-2.5 py-1 rounded-full border border-neutral-700">
+                      <FiStar size={12} />
+                      {review.author_details?.rating ?? "N/A"}
+                    </span>
+                  </div>
+                  <p className="text-neutral-400 text-sm leading-relaxed line-clamp-4">
+                    {review.content}
+                  </p>
                 </div>
-                <p className="text-neutral-400 text-sm leading-relaxed line-clamp-4">
-                  {review.content}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+              ))}
+            </div>
+          )}
+        </section>
+      </ScrollReveal>
 
       {/*  SIMILAR MOVIES SECTION  */}
       {similarMovies.length > 0 && (
-        <section className="max-w-7xl mx-auto px-6 md:px-12 py-12 border-t border-neutral-900">
-          <h2 className="text-2xl font-bold mb-6 text-neutral-100">
-            Similar Movies
-          </h2>
-
-          <div className="flex gap-5 overflow-x-auto pb-4 scrollbar-thin scrollbar-thumb-neutral-800">
-            {similarMovies.map((simMovie) => (
-              <div key={simMovie.id} className="flex-shrink-0 w-52">
-                <MovieCard movie={simMovie} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <ScrollReveal>
+          <section className="max-w-7xl mx-auto px-6 md:px-12 py-12 border-t border-neutral-900">
+            <h2 className="mb-2 text-2xl font-bold text-neutral-100">
+              Similar Movies
+            </h2>
+            <p className="mb-6 text-sm text-neutral-500">
+              Recommendations filtered by shared genres and relevance.
+            </p>
+            <MovieCarousel movies={similarMovies} label="similar movies" />
+          </section>
+        </ScrollReveal>
       )}
 
       {/*  TRAILER MODAL  */}

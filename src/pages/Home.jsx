@@ -1,221 +1,298 @@
-import React from "react";
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { FiArrowRight, FiSearch } from "react-icons/fi";
 import MovieCard from "../components/MovieCard";
-import {
-  searchMovies,
-  fetchMovies,
-  fetchUpcomingMovies,
-  fetchTopRatedMovies,
-  fetchNowPlayingMovies,
-  fetchTrendingMovies,
-} from "../services/api";
+import { MovieGridSkeleton } from "../components/LoadingSkeletons";
+import { fetchMovies, searchMovies } from "../services/api";
+import desktopImage from "../assets/desktopImage.jpg";
+import mobileImage from "../assets/mobileImage.jpg";
 
 const Home = () => {
+  const [mostWatched, setMostWatched] = useState([]);
+  const [moviesLoading, setMoviesLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [movies, setMovies] = useState([]);
-  const [upcomingMovies, setUpcomingMovies] = useState([]); // New state for upcoming movies
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [topRatedMovies, setTopRatedMovies] = useState([]);
-  const [nowPlayingMovies, setNowPlayingMovies] = useState([]);
-  const [trendingMovies, setTrendingMovies] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
+  const [submittedQuery, setSubmittedQuery] = useState("");
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [heroImageFailed, setHeroImageFailed] = useState(false);
+  const searchResultsRef = useRef(null);
 
   useEffect(() => {
-    const loadAllMovies = async () => {
-      try {
-        const [
-          popularData,
-          upcomingData,
-          topRatedData,
-          nowPlayingData,
-          trendingData,
-        ] = await Promise.all([
-          fetchMovies(),
-          fetchUpcomingMovies(),
-          fetchTopRatedMovies(),
-          fetchNowPlayingMovies(),
-          fetchTrendingMovies(),
-        ]);
+    let isActive = true;
 
-        setMovies(popularData);
-        setUpcomingMovies(upcomingData);
-        setTopRatedMovies(topRatedData);
-        setNowPlayingMovies(nowPlayingData);
-        setTrendingMovies(trendingData);
+    const loadMovies = async () => {
+      try {
+        const movies = await fetchMovies();
+        if (!isActive) return;
+
+        setMostWatched(movies.slice(0, 8));
       } catch (err) {
-        console.log(err);
-        setError("Failed to fetch dashboard content.");
+        if (isActive) {
+          console.error("Failed to load landing page movies:", err);
+          setError(
+            "We couldn't load the movie selection. Please try again shortly.",
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isActive) setMoviesLoading(false);
       }
     };
 
-    loadAllMovies();
+    loadMovies();
+    return () => {
+      isActive = false;
+    };
   }, []);
 
-  const handleInputChange = (e) => {
-    const value = e.target.value;
+  const handleSearch = async (event) => {
+    event.preventDefault();
+    const query = searchQuery.trim();
 
-    setSearchQuery(value);
-
-    if (!value.trim()) {
-      setSearchResults([]);
-    }
-  };
-
-  const handleSearch = async (e) => {
-    e.preventDefault();
-
-    if (!searchQuery.trim()) {
+    if (!query) {
+      setSubmittedQuery("");
       setSearchResults([]);
       return;
     }
 
-    try {
-      setLoading(true);
+    setSubmittedQuery(query);
+    setSearchLoading(true);
+    setError("");
 
-      const results = await searchMovies(searchQuery);
-      setSearchResults(results);
+    try {
+      setSearchResults(await searchMovies(query));
     } catch (err) {
-      console.error(err);
-      setError("Failed to search movies.");
+      console.error("Movie search failed:", err);
+      setSearchResults([]);
+      setError(
+        err.message || "Search is unavailable right now. Please try again.",
+      );
     } finally {
-      setLoading(false);
+      setSearchLoading(false);
     }
   };
 
+  const clearSearch = () => {
+    setSearchQuery("");
+    setSubmittedQuery("");
+    setSearchResults([]);
+    setError("");
+  };
+
+  useEffect(() => {
+    if (!submittedQuery || searchLoading) return;
+
+    searchResultsRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [submittedQuery, searchLoading]);
+
   return (
-    <main className="min-h-screen bg-neutral-950 text-neutral-100 pt-24 px-2 md:px-12 pb-12">
-      <div className="max-w-xl mx-auto mb-12">
-        <form
-          onSubmit={handleSearch}
-          className="group relative flex items-center bg-neutral-900 border border-neutral-800 rounded-lg p-1.5 focus-within:border-red-500/50 transition-colors duration-300"
-        >
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={handleInputChange}
-            placeholder="Search for movies..."
-            className="w-full bg-transparent pl-3 pr-24 py-2 text-sm text-neutral-100 outline-none placeholder-neutral-500"
+    <main className="min-h-screen bg-[#101010] text-white">
+      <section className="landing-hero relative isolate flex min-h-[680px] items-center overflow-hidden border-b border-white/[0.06] sm:min-h-[720px]">
+        {!heroImageFailed ? (
+          <picture>
+            <source media="(max-width: 767px)" srcSet={mobileImage} />
+            <img
+              src={desktopImage}
+              alt=""
+              aria-hidden="true"
+              fetchPriority="high"
+              onError={() => setHeroImageFailed(true)}
+              className="hero-backdrop absolute inset-0 -z-20 h-full w-full object-cover object-center"
+            />
+          </picture>
+        ) : (
+          <div
+            className="absolute inset-0 -z-20 bg-gradient-to-br from-[#271014] via-[#101010] to-black"
+            aria-hidden="true"
           />
-          <button
-            type="submit"
-            className="absolute right-1.5 top-1.5 bottom-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider px-4 rounded-md transition-colors duration-200"
-          >
-            Search
-          </button>
-        </form>
-      </div>
+        )}
+        <div className="absolute inset-0 -z-10 bg-[#101010]/45" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101010] via-[#101010]/85 to-[#101010]/25" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101010] via-transparent to-[#101010]/45" />
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_45%,rgba(190,25,42,0.12),transparent_48%)]" />
 
-      {error && <p className="text-center text-red-500 mb-6">{error}</p>}
+        <div className="mx-auto w-full max-w-7xl px-5 pb-20 pt-32 sm:px-8 md:pb-24 md:pt-36 lg:px-12">
+          <div className="max-w-3xl">
+            <p className="mb-5 inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.28em] text-red-400 sm:text-xs">
+              <span className="h-px w-7 bg-red-500" /> Your next story starts
+              here
+            </p>
+            <h1 className="max-w-3xl text-4xl font-black leading-[1.08] tracking-[-0.045em] text-white sm:text-5xl md:text-6xl lg:text-7xl">
+              Find something
+              <span className="block text-red-500">worth watching.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-sm leading-7 text-neutral-300 sm:text-base sm:leading-8">
+              Discover unforgettable stories, revisit the classics, and find the
+              movie that fits your mood.
+            </p>
 
-      {searchResults.length > 0 ? (
-        <section>
-          <div className="mb-6">
-            <h2 className="text-xl font-extrabold tracking-tight">
-              Search Results
-            </h2>
+            <form
+              onSubmit={handleSearch}
+              role="search"
+              className="mt-9 flex w-full max-w-2xl items-center gap-2 rounded-xl border border-white/15 bg-[#171717]/90 p-1.5 shadow-2xl shadow-black/30 backdrop-blur-xl transition focus-within:border-red-500/70"
+            >
+              <FiSearch
+                aria-hidden="true"
+                className="ml-3 shrink-0 text-neutral-400"
+                size={19}
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Search movies, titles, or genres..."
+                aria-label="Search movies"
+                className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm text-white outline-none placeholder:text-neutral-500 sm:text-base"
+              />
+              <button
+                type="submit"
+                disabled={searchLoading}
+                className="shrink-0 rounded-lg bg-red-600 px-4 py-3 text-xs font-bold text-white transition hover:bg-red-500 disabled:cursor-wait disabled:opacity-70 sm:px-6 sm:text-sm"
+              >
+                {searchLoading ? "Searching..." : "Search"}
+              </button>
+            </form>
+
+            <div className="mt-5 flex flex-wrap items-center gap-3">
+              <Link
+                to="/discover"
+                className="group inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-red-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-red-950/30 transition duration-200 hover:-translate-y-0.5 hover:bg-red-500 hover:shadow-red-900/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
+              >
+                Discover Movies
+                <FiArrowRight
+                  className="transition-transform group-hover:translate-x-1"
+                  size={17}
+                />
+              </Link>
+              <span className="text-xs text-neutral-400">
+                Browse movies, genres, and more
+              </span>
+            </div>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
-            {searchResults.map((movie) => (
-              <MovieCard key={movie.id} movie={movie} />
-            ))}
-          </div>
-        </section>
-      ) : loading ? (
-        <p className="text-center text-neutral-500">Loading...</p>
-      ) : (
-        <div className="space-y-16">
-          <section>
-            <div className="mb-6">
-              <h2 className="text-xl font-extrabold tracking-tight text-neutral-100">
-                Trending Movies
-              </h2>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                The most popular movies streaming globally right now.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-2">
-              {trendingMovies.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} />
-              ))}
-            </div>
-          </section>
-
-          {/* 1. Upcoming / Yet to be released section */}
-          <section>
-            <div className="mb-6">
-              <h2 className="text-xl font-extrabold tracking-tight text-neutral-100">
-                Recent drop and Upcoming Movies
-              </h2>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                Highly anticipated releases with trailers ready to watch.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
-              {upcomingMovies?.slice(0, 6).map((movie) => (
-                <MovieCard movie={movie} key={movie.id} />
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <div className="mb-6">
-              <h2 className="text-xl font-extrabold tracking-tight text-neutral-100">
-                Now Playing
-              </h2>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                Movies currently playing in theaters.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
-              {nowPlayingMovies.map((movie) => (
-                <MovieCard key={movie.id} movie={movie} />
-              ))}
-            </div>
-          </section>
-
-          <section>
-            <div className="mb-6">
-              <h2 className="text-xl font-extrabold tracking-tight text-neutral-100">
-                Top Rated Movies
-              </h2>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                Highest-rated movies of all time.
-              </p>
-            </div>
-
-            <div className="flex gap-6 overflow-x-auto pb-4">
-              {topRatedMovies.map((movie) => (
-                <div key={movie.id} className="flex-shrink-0 w-60">
-                  <MovieCard movie={movie} />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* 2. General / Popular movies section */}
-          <section>
-            <div className="mb-6">
-              <h2 className="text-xl font-extrabold tracking-tight text-neutral-100">
-                Popular Movies
-              </h2>
-              <p className="text-xs text-neutral-500 mt-0.5">
-                The most popular movies streaming globally right now.
-              </p>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2">
-              {movies.map((movie) => (
-                <MovieCard movie={movie} key={movie.id} />
-              ))}
-            </div>
-          </section>
         </div>
-      )}
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-red-500/40 to-transparent" />
+      </section>
+
+      <div className="mx-auto max-w-7xl px-5 pb-20 pt-12 sm:px-8 md:pt-16 lg:px-12">
+        {error && (
+          <p
+            role="alert"
+            className="mb-6 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+          >
+            {error}
+          </p>
+        )}
+
+        {submittedQuery ? (
+          <section
+            ref={searchResultsRef}
+            aria-live="polite"
+            aria-busy={searchLoading}
+            className="scroll-mt-24"
+          >
+            <div className="mb-7 flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-red-400">
+                  Movie search
+                </p>
+                <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  Results for “{submittedQuery}”
+                </h2>
+              </div>
+              <button
+                onClick={clearSearch}
+                className="text-sm font-semibold text-neutral-400 transition hover:text-white"
+              >
+                Clear search
+              </button>
+            </div>
+            {searchLoading ? (
+              <MovieGridSkeleton count={8} />
+            ) : searchResults.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
+                {searchResults.map((movie) => (
+                  <MovieCard key={movie.id} movie={movie} />
+                ))}
+              </div>
+            ) : !error ? (
+              <p className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-10 text-center text-sm text-neutral-400">
+                No movies found. Try another title or search term.
+              </p>
+            ) : null}
+          </section>
+        ) : (
+          <section aria-label="Most watched movies" aria-busy={moviesLoading}>
+            <div className="mb-7 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-red-400">
+                  A good place to start
+                </p>
+                <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  Most Watched
+                </h2>
+                <p className="mt-2 text-sm text-neutral-400">
+                  A few popular picks to get your next movie night started.
+                </p>
+              </div>
+              <Link
+                to="/discover"
+                className="group inline-flex items-center gap-2 text-sm font-bold text-white transition hover:text-red-400"
+              >
+                Discover all movies
+                <FiArrowRight
+                  className="transition-transform group-hover:translate-x-1"
+                  size={16}
+                />
+              </Link>
+            </div>
+
+            {moviesLoading ? (
+              <MovieGridSkeleton count={4} />
+            ) : mostWatched.length > 0 ? (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {mostWatched.slice(0, 4).map((movie) => (
+                  <MovieCard key={movie.id} movie={movie} />
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-10 text-center text-sm text-neutral-400">
+                Movie selections are unavailable right now. You can still head
+                to Discover to browse.
+              </p>
+            )}
+
+            <div className="mt-12 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-r from-[#211416] via-[#191315] to-[#151515] px-6 py-8 sm:px-9 sm:py-10">
+              <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
+                <div className="max-w-xl">
+                  <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.22em] text-red-400">
+                    More to discover
+                  </p>
+                  <h2 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                    Your next favourite is out there.
+                  </h2>
+                  <p className="mt-2 text-sm leading-6 text-neutral-400">
+                    Browse the full collection and find something for every
+                    mood.
+                  </p>
+                </div>
+                <Link
+                  to="/discover"
+                  className="group inline-flex min-h-12 shrink-0 items-center justify-center gap-3 rounded-xl border border-red-500/40 bg-red-600 px-6 py-3 text-sm font-bold text-white transition hover:border-red-400 hover:bg-red-500"
+                >
+                  Discover Movies
+                  <FiArrowRight
+                    className="transition-transform group-hover:translate-x-1"
+                    size={17}
+                  />
+                </Link>
+              </div>
+            </div>
+          </section>
+        )}
+      </div>
     </main>
   );
 };

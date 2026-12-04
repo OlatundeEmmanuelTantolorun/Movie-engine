@@ -1,52 +1,39 @@
 import { Link, useLocation } from "react-router-dom";
 import Logo from "../../assets/myLogoB.png";
+import MediaImage from "../MediaImage";
 
 const Navbar = () => {
   const location = useLocation();
-
   const isActive = (path) => location.pathname === path;
 
+  const linkClass = (active) =>
+    `relative py-2 text-xs font-semibold tracking-wide transition-colors duration-200 sm:text-sm ${
+      active ? "text-red-400" : "text-neutral-400 hover:text-white"
+    }`;
+
   return (
-    <nav className="fixed top-0 left-0 w-full h-16 z-50 flex items-center justify-between px-6 md:px-12 bg-[#0A0A0A]/80 backdrop-blur-xl border-b border-neutral-800/60 shadow-[0_4px_30px_rgba(0,0,0,0.4)]">
-      {/* Logo with a modern subtle glow (neutral/white) */}
-      <Link to="/" className="flex items-center gap-2 group">
-        <div className="relative">
-          <div className="absolute -inset-1 rounded-full bg-white/5 blur-md group-hover:bg-white/10 transition duration-500" />
-          <img
-            src={Logo}
-            alt="MovieApp Logo"
-            className="relative h-10 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-[0_0_12px_rgba(255,255,255,0.08)]"
-          />
-        </div>
+    <nav className="fixed left-0 top-0 z-50 flex h-16 w-full items-center justify-between border-b border-white/[0.07] bg-[#101010]/85 px-5 shadow-[0_4px_30px_rgba(0,0,0,0.3)] backdrop-blur-xl sm:px-8 lg:px-12">
+      <Link to="/" aria-label="Movie Room home" className="group flex shrink-0 items-center">
+        <MediaImage
+          src={Logo}
+          alt="Movie Room"
+          fallbackLabel="Movie Room"
+          className="h-10 w-auto object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+        />
       </Link>
 
-      {/* Navigation links – red active state */}
-      <div className="flex items-center gap-6 md:gap-8 text-sm font-medium tracking-wide">
-        <Link
-          to="/"
-          className={`relative transition-all duration-300 ${
-            isActive("/")
-              ? "text-red-500 font-semibold"
-              : "text-neutral-400 hover:text-neutral-100"
-          }`}
-        >
+      <div className="flex items-center gap-4 sm:gap-7">
+        <Link to="/" aria-current={isActive("/") ? "page" : undefined} className={linkClass(isActive("/"))}>
           Home
-          {isActive("/") && (
-            <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-gradient-to-r from-red-500 to-red-400 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.4)]" />
-          )}
+          {isActive("/") && <span className="absolute -bottom-1 left-0 h-0.5 w-full rounded-full bg-red-500" />}
         </Link>
-        <Link
-          to="/favorites"
-          className={`relative transition-all duration-300 ${
-            isActive("/favorites")
-              ? "text-red-500 font-semibold"
-              : "text-neutral-400 hover:text-neutral-100"
-          }`}
-        >
+        <Link to="/discover" aria-current={isActive("/discover") ? "page" : undefined} className={linkClass(isActive("/discover"))}>
+          Discover
+          {isActive("/discover") && <span className="absolute -bottom-1 left-0 h-0.5 w-full rounded-full bg-red-500" />}
+        </Link>
+        <Link to="/favorites" aria-current={isActive("/favorites") ? "page" : undefined} className={linkClass(isActive("/favorites"))}>
           Favorites
-          {isActive("/favorites") && (
-            <span className="absolute -bottom-1 left-0 w-full h-0.5 bg-gradient-to-r from-red-500 to-red-400 rounded-full shadow-[0_0_8px_rgba(239,68,68,0.4)]" />
-          )}
+          {isActive("/favorites") && <span className="absolute -bottom-1 left-0 h-0.5 w-full rounded-full bg-red-500" />}
         </Link>
       </div>
     </nav>
