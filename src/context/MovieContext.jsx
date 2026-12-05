@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { MovieContext } from "./MovieContextDefinition";
-export { useMovieContext } from "./useMovieContext";
 const FAVORITES_STORAGE_KEY = "movieengine:favorites";
+
+// Movies and TV shows can share the same TMDB id, so favorites are keyed by type + id.
+const mediaTypeOf = (item) => (item?.media_type === "tv" ? "tv" : "movie");
+const sameItem = (item, id, mediaType) =>
+  Number(item.id) === Number(id) && mediaTypeOf(item) === mediaType;
 
 const readFavorites = () => {
   if (typeof window === "undefined") return [];
@@ -10,7 +14,9 @@ const readFavorites = () => {
     const stored = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
     const parsed = stored ? JSON.parse(stored) : [];
     return Array.isArray(parsed)
-      ? parsed.filter((movie) => movie && Number.isFinite(Number(movie.id)))
+      ? parsed
+          .filter((movie) => movie && Number.isFinite(Number(movie.id)))
+          .map((movie) => ({ ...movie, media_type: mediaTypeOf(movie) }))
       : [];
   } catch (error) {
     console.warn("Could not read saved favorites:", error);
@@ -31,16 +37,22 @@ export const MovieProvider = ({ children }) => {
 
   const addToFavorites = (movie) => {
     if (!movie?.id) return;
+    const mediaType = mediaTypeOf(movie);
     setFavorites((current) =>
-      current.some((item) => item.id === movie.id) ? current : [...current, movie],
+      current.some((item) => sameItem(item, movie.id, mediaType))
+        ? current
+        : [...current, { ...movie, media_type: mediaType }],
     );
   };
 
-  const removeFromFavorites = (id) => {
-    setFavorites((current) => current.filter((movie) => movie.id !== id));
+  const removeFromFavorites = (id, mediaType = "movie") => {
+    setFavorites((current) =>
+      current.filter((item) => !sameItem(item, id, mediaType)),
+    );
   };
 
-  const isFavorite = (id) => favorites.some((movie) => movie.id === id);
+  const isFavorite = (id, mediaType = "movie") =>
+    favorites.some((item) => sameItem(item, id, mediaType));
 
   return (
     <MovieContext.Provider value={{ favorites, addToFavorites, removeFromFavorites, isFavorite }}>

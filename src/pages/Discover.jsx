@@ -1,12 +1,15 @@
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { FiArrowLeft } from "react-icons/fi";
+import { useSearchParams } from "react-router-dom";
 import MovieCard from "../components/MovieCard";
 import MovieCarousel from "../components/MovieCarousel";
 import MovieRoomFooter from "../components/MovieRoomFooter";
 import SearchBar from "../components/SearchBar";
 import ScrollReveal from "../components/ScrollReveal";
-import { MovieGridSkeleton } from "../components/LoadingSkeletons";
+import {
+  MovieGridSkeleton,
+  MovieBentoSkeleton,
+  MovieCarouselSkeleton,
+} from "../components/LoadingSkeletons";
 import {
   searchMovies,
   fetchMovies,
@@ -19,8 +22,18 @@ import {
 } from "../services/api";
 
 const Discover = () => {
-  const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const submittedQuery = searchParams.get("q")?.trim() || "";
+  const [searchQuery, setSearchQuery] = useState(submittedQuery);
+  const [syncedQuery, setSyncedQuery] = useState(submittedQuery);
+  const [searchState, setSearchState] = useState({ query: "", results: [], error: "" });
+  if (syncedQuery !== submittedQuery) {
+    setSyncedQuery(submittedQuery);
+    setSearchQuery(submittedQuery);
+  }
+  const searchLoading = Boolean(submittedQuery) && searchState.query !== submittedQuery;
+  const searchResults = searchState.query === submittedQuery ? searchState.results : [];
+  const searchError = searchState.query === submittedQuery ? searchState.error : "";
   const [movies, setMovies] = useState([]);
   const [upcomingMovies, setUpcomingMovies] = useState([]);
   const [error, setError] = useState(null);
@@ -33,14 +46,11 @@ const Discover = () => {
     anime: true,
     kdrama: true,
   });
-  const [searchLoading, setSearchLoading] = useState(false);
   const [topRatedMovies, setTopRatedMovies] = useState([]);
   const [nowPlayingMovies, setNowPlayingMovies] = useState([]);
   const [trendingMovies, setTrendingMovies] = useState([]);
   const [animeSeries, setAnimeSeries] = useState([]);
   const [koreanDramas, setKoreanDramas] = useState([]);
-  const [searchResults, setSearchResults] = useState([]);
-  const [submittedQuery, setSubmittedQuery] = useState("");
   const searchResultsRef = useRef(null);
 
   useEffect(() => {
@@ -81,35 +91,39 @@ const Discover = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!submittedQuery) return;
+    let isActive = true;
+
+    searchMovies(submittedQuery)
+      .then((results) => {
+        if (isActive) setSearchState({ query: submittedQuery, results, error: "" });
+      })
+      .catch((err) => {
+        console.error(err);
+        if (isActive)
+          setSearchState({ query: submittedQuery, results: [], error: "Failed to search movies." });
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [submittedQuery]);
+
   const handleInputChange = (value) => {
     setSearchQuery(value);
-    if (!value.trim()) {
-      setSearchResults([]);
-      setSubmittedQuery("");
-    }
+    if (!value.trim() && submittedQuery) setSearchParams({}, { replace: true });
   };
 
-  const handleSearch = async (event) => {
+  const handleSearch = (event) => {
     event.preventDefault();
     const query = searchQuery.trim();
     if (!query) {
-      setSearchResults([]);
-      setSubmittedQuery("");
+      if (submittedQuery) setSearchParams({}, { replace: true });
       return;
     }
-
-    setSubmittedQuery(query);
-    setSearchLoading(true);
-    setError(null);
-    try {
-      setSearchResults(await searchMovies(query));
-    } catch (err) {
-      console.error(err);
-      setError("Failed to search movies.");
-      setSearchResults([]);
-    } finally {
-      setSearchLoading(false);
-    }
+    if (query === submittedQuery) return;
+    setSearchParams({ q: query });
   };
 
   useEffect(() => {
@@ -142,16 +156,16 @@ const Discover = () => {
               onChange={handleInputChange}
               onSubmit={handleSearch}
               isLoading={searchLoading}
-              placeholder="Search for movies..."
+              placeholder="Search movies and TV shows..."
               className="group relative flex w-full max-w-md items-center rounded-xl border border-neutral-800 bg-neutral-900 p-1.5 transition focus-within:border-red-500/60"
               inputClassName="w-full bg-transparent py-2.5 pl-3 pr-24 text-sm text-neutral-100 outline-none placeholder:text-neutral-500"
               buttonClassName="absolute right-1.5 top-1.5 bottom-1.5 rounded-lg bg-red-600 px-4 text-xs font-bold uppercase tracking-wider text-white transition hover:bg-red-500 disabled:cursor-wait disabled:opacity-70"
             />
           </div>
 
-          {error && (
+          {(error || searchError) && (
             <p role="alert" className="mb-6 text-center text-sm text-red-400">
-              {error}
+              {searchError || error}
             </p>
           )}
 
@@ -172,10 +186,10 @@ const Discover = () => {
               ) : searchResults.length > 0 ? (
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
                   {searchResults.map((movie) => (
-                    <MovieCard key={movie.id} movie={movie} />
+                    <MovieCard key={`${movie.media_type}-${movie.id}`} movie={movie} />
                   ))}
                 </div>
-              ) : !error ? (
+              ) : !searchError ? (
                 <p className="py-12 text-center text-sm text-neutral-400">
                   No movies found. Try another search.
                 </p>
@@ -190,7 +204,7 @@ const Discover = () => {
                     description="Movies gaining attention right now."
                   />
                   {sectionLoading.trending ? (
-                    <MovieGridSkeleton count={5} />
+                    <MovieBentoSkeleton />
                   ) : (
                     <MovieGrid movies={trendingMovies} />
                   )}
@@ -203,7 +217,7 @@ const Discover = () => {
                     description="New arrivals and highly anticipated releases."
                   />
                   {sectionLoading.upcoming ? (
-                    <MovieGridSkeleton count={6} />
+                    <MovieBentoSkeleton />
                   ) : (
                     <MovieGrid movies={upcomingMovies.slice(0, 6)} />
                   )}
@@ -216,7 +230,7 @@ const Discover = () => {
                     description="Movies currently playing in theaters."
                   />
                   {sectionLoading.nowPlaying ? (
-                    <MovieGridSkeleton count={6} />
+                    <MovieBentoSkeleton />
                   ) : (
                     <MovieGrid movies={nowPlayingMovies} />
                   )}
@@ -229,7 +243,7 @@ const Discover = () => {
                     description="Highly rated movies worth adding to your watchlist."
                   />
                   {sectionLoading.topRated ? (
-                    <MovieGridSkeleton count={5} />
+                    <MovieCarouselSkeleton />
                   ) : (
                     <MovieCarousel
                       movies={topRatedMovies}
@@ -245,7 +259,7 @@ const Discover = () => {
                     description="More movies to add to your list."
                   />
                   {sectionLoading.popular ? (
-                    <MovieGridSkeleton count={6} />
+                    <MovieBentoSkeleton />
                   ) : (
                     <MovieGrid movies={movies} />
                   )}
@@ -258,7 +272,7 @@ const Discover = () => {
                     description="Popular Japanese animated series, from new discoveries to fan favourites."
                   />
                   {sectionLoading.anime ? (
-                    <MovieGridSkeleton count={5} />
+                    <MovieCarouselSkeleton />
                   ) : (
                     <MovieCarousel movies={animeSeries} label="anime series" />
                   )}
@@ -271,7 +285,7 @@ const Discover = () => {
                     description="Popular Korean dramas worth adding to your watchlist."
                   />
                   {sectionLoading.kdrama ? (
-                    <MovieGridSkeleton count={5} />
+                    <MovieCarouselSkeleton />
                   ) : (
                     <MovieCarousel
                       movies={koreanDramas}

@@ -14,13 +14,14 @@ const MovieCard = ({ movie, variant = "default" }) => {
   const isDefault = variant === "default";
   const isFeatured = variant === "featured";
   const isTv = movie.media_type === "tv";
+  const mediaType = isTv ? "tv" : "movie";
   const displayTitle = movie.title || movie.name || "Untitled";
   const displayDate = movie.release_date || movie.first_air_date;
 
   const liked = (e) => {
     e.stopPropagation();
-    if (isFavorite(movie.id)) {
-      removeFromFavorites(movie.id);
+    if (isFavorite(movie.id, mediaType)) {
+      removeFromFavorites(movie.id, mediaType);
       toast.info(`${displayTitle} removed from favorites`);
     } else {
       addToFavorites(movie);
@@ -81,10 +82,10 @@ const MovieCard = ({ movie, variant = "default" }) => {
                 loading="lazy"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/40 to-transparent translate-y-full translate-x-full group-hover:translate-y-0 group-hover:translate-x-0 transition-transform duration-300 ease-out z-20" />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/15 to-transparent translate-y-full translate-x-full group-hover:translate-y-0 group-hover:translate-x-0 transition-transform duration-300 ease-out z-20" />
               <div className="absolute top-3 right-3 z-30">
-                <button type="button" aria-label={isFavorite(movie.id) ? `Remove ${displayTitle} from favorites` : `Add ${displayTitle} to favorites`} className="cursor-pointer text-neutral-400 hover:text-red-500 bg-neutral-950/70 p-2 rounded-full backdrop-blur-md transition-colors duration-300" onClick={liked}>
-                  <AiFillHeart className={isFavorite(movie.id) ? "text-red-500" : "text-neutral-400"} size={18} />
+                <button type="button" aria-label={isFavorite(movie.id, mediaType) ? `Remove ${displayTitle} from favorites` : `Add ${displayTitle} to favorites`} className="cursor-pointer text-neutral-400 hover:text-red-500 bg-neutral-950/70 p-2 rounded-full backdrop-blur-md transition-colors duration-300" onClick={liked}>
+                  <AiFillHeart className={isFavorite(movie.id, mediaType) ? "text-red-500" : "text-neutral-400"} size={18} />
                 </button>
               </div>
             </div>
@@ -105,13 +106,13 @@ const MovieCard = ({ movie, variant = "default" }) => {
                 loading="lazy"
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
-              <div className={`absolute inset-0 ${isFeatured ? "bg-gradient-to-t from-black via-black/35 to-black/5" : "bg-gradient-to-t from-black/95 via-black/35 to-black/10"}`} />
-              <button type="button" aria-label={isFavorite(movie.id) ? `Remove ${displayTitle} from favorites` : `Add ${displayTitle} to favorites`} aria-pressed={isFavorite(movie.id)} className="absolute right-3 top-3 z-30 rounded-full bg-neutral-950/75 p-2 text-neutral-300 backdrop-blur-md transition-colors hover:text-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400" onClick={liked}>
-                <AiFillHeart className={isFavorite(movie.id) ? "text-red-500" : "text-neutral-400"} size={18} />
+              <div className={`absolute inset-0 ${isFeatured ? "bg-gradient-to-t from-black/85 via-black/15 to-transparent" : "bg-gradient-to-t from-black/80 via-black/10 to-transparent"}`} />
+              <button type="button" aria-label={isFavorite(movie.id, mediaType) ? `Remove ${displayTitle} from favorites` : `Add ${displayTitle} to favorites`} aria-pressed={isFavorite(movie.id, mediaType)} className="absolute right-3 top-3 z-30 rounded-full bg-neutral-950/75 p-2 text-neutral-300 backdrop-blur-md transition-colors hover:text-red-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-400" onClick={liked}>
+                <AiFillHeart className={isFavorite(movie.id, mediaType) ? "text-red-500" : "text-neutral-400"} size={18} />
               </button>
               {isFeatured && <div className="absolute left-4 top-4 rounded-full border border-white/15 bg-black/50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.2em] text-white backdrop-blur-md">Featured pick</div>}
             </div>
-            <div className="relative z-10 mt-auto flex min-w-0 items-end justify-between gap-2 bg-gradient-to-t from-black/95 via-black/65 to-transparent p-3 pt-14 sm:p-4 sm:pt-16">
+            <div className="relative z-10 mt-auto flex min-w-0 items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/40 to-transparent p-3 pt-14 sm:p-4 sm:pt-16">
               <div className="min-w-0 flex-1">
                 <h2 className={`line-clamp-2 font-bold leading-tight text-white ${isFeatured ? "text-xl sm:text-2xl" : "text-sm sm:text-base"}`} title={displayTitle}>{displayTitle}</h2>
                 <p className="mt-1.5 text-xs font-medium text-neutral-300">{releaseDate}</p>
@@ -123,7 +124,7 @@ const MovieCard = ({ movie, variant = "default" }) => {
       </div>
 
       {isModalOpen && trailerKey && (
-        <div className="fixed inset-0 bg-black/95 backdrop-blur-md z-[100] flex flex-col items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`${displayTitle} trailer`}>
+        <div className="fixed inset-0 bg-black/75 backdrop-blur-sm z-[100] flex flex-col items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={`${displayTitle} trailer`}>
           <div className="w-full max-w-3xl bg-neutral-950 rounded-xl overflow-hidden border border-neutral-800 flex flex-col">
             <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-900 bg-neutral-900/50">
               <button type="button" onClick={() => setIsModalOpen(false)} className="flex items-center gap-2 text-neutral-400 hover:text-white text-xs font-bold uppercase tracking-wider cursor-pointer bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 rounded-md transition-colors"><span>←</span> Close</button>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { useGoBack } from "../hooks/useGoBack";
 import {
   FiArrowLeft,
   FiCalendar,
@@ -9,28 +10,38 @@ import {
 } from "react-icons/fi";
 import { FaHeart } from "react-icons/fa";
 import { toast } from "react-toastify";
-import { fetchTvDetails } from "../services/api";
+import { fetchTvDetails, fetchTvCredits, fetchTvReviews } from "../services/api";
 import { useMovieContext } from "../context/useMovieContext";
 import { MovieDetailsSkeleton } from "../components/LoadingSkeletons";
 import ScrollReveal from "../components/ScrollReveal";
 import MediaImage from "../components/MediaImage";
+import CastList from "../components/CastList";
+import ReviewsSection from "../components/ReviewsSection";
+import Storyline from "../components/Storyline";
 
 const TvDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { favorites, addToFavorites, removeFromFavorites } = useMovieContext();
-  const [seriesResult, setSeriesResult] = useState({ id: null, data: null });
+  const goBack = useGoBack();
+  const { addToFavorites, removeFromFavorites, isFavorite: isFavoriteItem } = useMovieContext();
+  const [seriesResult, setSeriesResult] = useState({ id: null, data: null, cast: [], reviews: [] });
   const loading = seriesResult.id !== id;
   const series = loading ? null : seriesResult.data;
-  const isFavorite = favorites.some((item) => item.id === Number(id));
+  const isFavorite = isFavoriteItem(Number(id), "tv");
 
   useEffect(() => {
     let active = true;
-    fetchTvDetails(id)
-      .then((data) => {
+    Promise.all([
+      fetchTvDetails(id),
+      fetchTvCredits(id).catch(() => []),
+      fetchTvReviews(id).catch(() => []),
+    ])
+      .then(([data, cast, reviews]) => {
         if (active)
           setSeriesResult({
             id,
+            cast,
+            reviews,
             data: {
               ...data,
               id: data.id,
@@ -43,7 +54,7 @@ const TvDetails = () => {
       })
       .catch((error) => {
         toast.error(error.message || "Unable to load this series.");
-        if (active) setSeriesResult({ id, data: null });
+        if (active) setSeriesResult({ id, data: null, cast: [], reviews: [] });
       });
     window.scrollTo({ top: 0, behavior: "instant" });
     return () => {
@@ -54,7 +65,7 @@ const TvDetails = () => {
   if (loading)
     return (
       <div className="min-h-screen">
-        <MovieDetailsSkeleton />
+        <MovieDetailsSkeleton variant="tv" />
       </div>
     );
   if (!series)
@@ -72,7 +83,7 @@ const TvDetails = () => {
 
   const toggleFavorite = () => {
     if (isFavorite) {
-      removeFromFavorites(series.id);
+      removeFromFavorites(series.id, "tv");
       toast.info(`${series.name} removed from favorites`);
     } else {
       addToFavorites(series);
@@ -95,19 +106,15 @@ const TvDetails = () => {
           className="hero-backdrop absolute inset-0 h-full w-full object-cover object-center"
           fallbackLabel="Backdrop unavailable"
         />
-        <div className="absolute inset-0 bg-neutral-950/35" />
-        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/65 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-transparent to-neutral-950/10" />
+        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/80 via-neutral-950/25 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/10 to-transparent via-30%" />
+        <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-neutral-950/60 to-transparent" />
 
         {/* Minimal Back Button - Positioned at the top */}
         <div className="absolute top-3 left-0 right-0 z-20">
           <div className="mx-auto w-full max-w-7xl px-6 md:px-12">
             <button
-              onClick={() =>
-                window.history.state?.idx > 0
-                  ? navigate(-1)
-                  : navigate("/discover")
-              }
+              onClick={goBack}
               className="group inline-flex items-center gap-2 text-neutral-300 hover:text-white transition-colors duration-200 text-sm font-medium cursor-pointer"
             >
               <FiArrowLeft
@@ -169,6 +176,18 @@ const TvDetails = () => {
           />
           <Info label="Seasons" value={series.number_of_seasons ?? "N/A"} />
         </section>
+      </ScrollReveal>
+
+      <ScrollReveal>
+        <Storyline tagline={series.tagline} overview={series.overview} noun="series" />
+      </ScrollReveal>
+
+      <ScrollReveal>
+        <CastList cast={seriesResult.cast} />
+      </ScrollReveal>
+
+      <ScrollReveal>
+        <ReviewsSection reviews={seriesResult.reviews} noun="series" />
       </ScrollReveal>
     </main>
   );

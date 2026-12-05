@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { FiHeart } from "react-icons/fi";
-import { useMovieContext } from "../context/MovieContext";
+import { useMovieContext } from "../context/useMovieContext";
 import MovieCard from "../components/MovieCard";
 
 const Favorite = () => {
@@ -38,7 +38,7 @@ const Favorite = () => {
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-6">
         {favorites.map((movie) => (
-          <MovieCard key={movie.id} movie={movie} />
+          <MovieCard key={`${movie.media_type}-${movie.id}`} movie={movie} />
         ))}
       </div>
     </main>

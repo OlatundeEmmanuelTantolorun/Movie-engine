@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { FiArrowRight, FiSearch } from "react-icons/fi";
 import MovieCard from "../components/MovieCard";
 import { MovieGridSkeleton } from "../components/LoadingSkeletons";
@@ -10,12 +10,22 @@ import mobileImage from "../assets/mobileImage.jpg";
 const Home = () => {
   const [mostWatched, setMostWatched] = useState([]);
   const [moviesLoading, setMoviesLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchResults, setSearchResults] = useState([]);
-  const [submittedQuery, setSubmittedQuery] = useState("");
-  const [searchLoading, setSearchLoading] = useState(false);
+  // The submitted search lives in the URL (?q=...) so the browser Back button
+  // from a movie page returns to the same results instead of a blank page.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const submittedQuery = searchParams.get("q")?.trim() || "";
+  const [searchQuery, setSearchQuery] = useState(submittedQuery);
+  const [syncedQuery, setSyncedQuery] = useState(submittedQuery);
+  const [searchState, setSearchState] = useState({ query: "", results: [], error: "" });
   const [error, setError] = useState("");
   const [heroImageFailed, setHeroImageFailed] = useState(false);
+  if (syncedQuery !== submittedQuery) {
+    setSyncedQuery(submittedQuery);
+    setSearchQuery(submittedQuery);
+  }
+  const searchLoading = Boolean(submittedQuery) && searchState.query !== submittedQuery;
+  const searchResults = searchState.query === submittedQuery ? searchState.results : [];
+  const searchError = searchState.query === submittedQuery ? searchState.error : "";
   const searchResultsRef = useRef(null);
 
   useEffect(() => {
@@ -45,38 +55,44 @@ const Home = () => {
     };
   }, []);
 
-  const handleSearch = async (event) => {
+  useEffect(() => {
+    if (!submittedQuery) return;
+    let isActive = true;
+
+    searchMovies(submittedQuery)
+      .then((results) => {
+        if (isActive) setSearchState({ query: submittedQuery, results, error: "" });
+      })
+      .catch((err) => {
+        console.error("Movie search failed:", err);
+        if (isActive)
+          setSearchState({
+            query: submittedQuery,
+            results: [],
+            error: err.message || "Search is unavailable right now. Please try again.",
+          });
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [submittedQuery]);
+
+  const handleSearch = (event) => {
     event.preventDefault();
     const query = searchQuery.trim();
 
     if (!query) {
-      setSubmittedQuery("");
-      setSearchResults([]);
+      setSearchParams({}, { replace: true });
       return;
     }
-
-    setSubmittedQuery(query);
-    setSearchLoading(true);
-    setError("");
-
-    try {
-      setSearchResults(await searchMovies(query));
-    } catch (err) {
-      console.error("Movie search failed:", err);
-      setSearchResults([]);
-      setError(
-        err.message || "Search is unavailable right now. Please try again.",
-      );
-    } finally {
-      setSearchLoading(false);
-    }
+    if (query === submittedQuery) return;
+    setSearchParams({ q: query });
   };
 
   const clearSearch = () => {
     setSearchQuery("");
-    setSubmittedQuery("");
-    setSearchResults([]);
-    setError("");
+    setSearchParams({}, { replace: true });
   };
 
   useEffect(() => {
@@ -109,9 +125,8 @@ const Home = () => {
             aria-hidden="true"
           />
         )}
-        <div className="absolute inset-0 -z-10 bg-[#101010]/45" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101010] via-[#101010]/85 to-[#101010]/25" />
-        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101010] via-transparent to-[#101010]/45" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#101010]/85 via-[#101010]/45 to-transparent" />
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#101010] via-transparent to-[#101010]/25" />
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_70%_45%,rgba(190,25,42,0.12),transparent_48%)]" />
 
         <div className="mx-auto w-full max-w-7xl px-5 pb-20 pt-32 sm:px-8 md:pb-24 md:pt-36 lg:px-12">
@@ -143,8 +158,8 @@ const Home = () => {
                 type="search"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search movies, titles, or genres..."
-                aria-label="Search movies"
+                placeholder="Search movies and TV shows by title..."
+                aria-label="Search movies and TV shows"
                 className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm text-white outline-none placeholder:text-neutral-500 sm:text-base"
               />
               <button
@@ -177,12 +192,12 @@ const Home = () => {
       </section>
 
       <div className="mx-auto max-w-7xl px-5 pb-20 pt-12 sm:px-8 md:pt-16 lg:px-12">
-        {error && (
+        {(error || searchError) && (
           <p
             role="alert"
             className="mb-6 rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
           >
-            {error}
+            {searchError || error}
           </p>
         )}
 
@@ -210,14 +225,14 @@ const Home = () => {
               </button>
             </div>
             {searchLoading ? (
-              <MovieGridSkeleton count={8} />
+              <MovieGridSkeleton count={8} columns="grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5" />
             ) : searchResults.length > 0 ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5">
                 {searchResults.map((movie) => (
-                  <MovieCard key={movie.id} movie={movie} />
+                  <MovieCard key={`${movie.media_type}-${movie.id}`} movie={movie} />
                 ))}
               </div>
-            ) : !error ? (
+            ) : !searchError ? (
               <p className="rounded-xl border border-white/[0.07] bg-white/[0.025] px-5 py-10 text-center text-sm text-neutral-400">
                 No movies found. Try another title or search term.
               </p>
@@ -250,7 +265,7 @@ const Home = () => {
             </div>
 
             {moviesLoading ? (
-              <MovieGridSkeleton count={4} />
+              <MovieGridSkeleton count={4} columns="grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4" />
             ) : mostWatched.length > 0 ? (
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {mostWatched.slice(0, 4).map((movie) => (

@@ -204,3 +204,20 @@ export const fetchMovieRecommendations = async (id) => {
     await fetchFromProxy(`/movie/${encodeURIComponent(id)}/recommendations`),
   );
 };
+
+export const fetchMovieCredits = async (id) => {
+  if (!id) throw new MovieApiError("A movie ID is required.", 400);
+  const data = await fetchFromProxy(`/movie/${encodeURIComponent(id)}/credits`);
+  return Array.isArray(data?.cast) ? data.cast : [];
+};
+
+export const fetchTvCredits = async (id) => {
+  if (!id) throw new MovieApiError("A TV series ID is required.", 400);
+  const data = await fetchFromProxy(`/tv/${encodeURIComponent(id)}/credits`);
+  return Array.isArray(data?.cast) ? data.cast : [];
+};
+
+export const fetchTvReviews = async (id) => {
+  if (!id) throw new MovieApiError("A TV series ID is required.", 400);
+  return resultsFrom(await fetchFromProxy(`/tv/${encodeURIComponent(id)}/reviews`));
+};

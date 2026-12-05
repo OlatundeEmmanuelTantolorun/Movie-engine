@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useGoBack } from "../hooks/useGoBack";
 import { IoCloseOutline } from "react-icons/io5";
 import { AiOutlinePlayCircle } from "react-icons/ai";
 import {
@@ -18,6 +19,7 @@ import {
   fetchMovieReviews,
   fetchMovieRecommendations,
   fetchSimilarMovies,
+  fetchMovieCredits,
 } from "../services/api";
 
 import { MovieDetailsSkeleton } from "../components/LoadingSkeletons";
@@ -26,27 +28,32 @@ import ScrollReveal from "../components/ScrollReveal";
 import { useMovieContext } from "../context/useMovieContext";
 import { toast } from "react-toastify";
 import MediaImage from "../components/MediaImage";
+import CastList from "../components/CastList";
+import ReviewsSection from "../components/ReviewsSection";
+import Storyline from "../components/Storyline";
 
 const MovieDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const goBack = useGoBack();
 
-  const { favorites, addToFavorites, removeFromFavorites } = useMovieContext();
-  const isFavorite = favorites.some((fav) => fav.id === Number(id));
+  const { addToFavorites, removeFromFavorites, isFavorite: isFavoriteItem } = useMovieContext();
+  const isFavorite = isFavoriteItem(Number(id), "movie");
 
   const [movie, setMovie] = useState(null);
   const [loading, setLoading] = useState(true);
   const [trailerKey, setTrailerKey] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [reviews, setReviews] = useState([]);
+  const [cast, setCast] = useState([]);
   const [similarMovies, setSimilarMovies] = useState([]);
 
   const toggleFavorite = () => {
     if (isFavorite) {
-      removeFromFavorites(movie.id);
+      removeFromFavorites(movie.id, "movie");
       toast.info(`${movie.title} removed from favorites`);
     } else {
-      addToFavorites(movie);
+      addToFavorites({ ...movie, media_type: "movie" });
       toast.success(`${movie.title} added to favorites ❤️`);
     }
   };
@@ -77,16 +84,18 @@ const MovieDetails = () => {
         setLoading(true);
         setTrailerKey(null);
 
-        const [movieData, reviewsData, recommendationData, similarData] =
+        const [movieData, reviewsData, castData, recommendationData, similarData] =
           await Promise.all([
             fetchMovieDetails(id),
-            fetchMovieReviews(id),
+            fetchMovieReviews(id).catch(() => []),
+            fetchMovieCredits(id).catch(() => []),
             fetchMovieRecommendations(id).catch(() => []),
             fetchSimilarMovies(id).catch(() => []),
           ]);
 
         setMovie(movieData);
         setReviews(reviewsData);
+        setCast(castData);
         const genreIds = new Set(
           (movieData.genres || []).map((genre) => genre.id),
         );
@@ -147,7 +156,7 @@ const MovieDetails = () => {
       <div className="flex min-h-screen flex-col items-center justify-center gap-4">
         <p className="text-neutral-400 text-lg">Movie not found.</p>
         <button
-          onClick={() => navigate("/discover")}
+          onClick={() => navigate("/")}
           className="px-5 py-2.5 bg-neutral-800 hover:bg-neutral-700 text-white rounded-lg text-sm font-semibold transition"
         >
           Return Home
@@ -173,19 +182,15 @@ const MovieDetails = () => {
         />
 
         {/* Gradient Overlays for readability */}
-        <div className="absolute inset-0 bg-neutral-950/30" />
-        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/50 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/20 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/80 via-neutral-950/20 to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950 via-neutral-950/10 to-transparent via-30%" />
+        <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-neutral-950/60 to-transparent" />
 
         {/* Minimal Back Button - Positioned at the top */}
         <div className="absolute top-3 sm:top-3 left-0 right-0 z-20">
           <div className="w-full max-w-7xl mx-auto px-6 md:px-12">
             <button
-              onClick={() =>
-                window.history.state?.idx > 0
-                  ? navigate(-1)
-                  : navigate("/discover")
-              }
+              onClick={goBack}
               className="group inline-flex items-center gap-2 text-neutral-300 hover:text-white transition-colors duration-200 text-sm font-medium cursor-pointer"
             >
               <FiArrowLeft
@@ -299,39 +304,16 @@ const MovieDetails = () => {
         </section>
       </ScrollReveal>
 
-      {/*  REVIEWS SECTION  */}
       <ScrollReveal>
-        <section className="max-w-7xl mx-auto px-6 md:px-12 py-8 border-t border-neutral-900">
-          <h2 className="text-2xl font-bold mb-6 text-neutral-100">Reviews</h2>
+        <Storyline tagline={movie.tagline} overview={movie.overview} noun="movie" />
+      </ScrollReveal>
 
-          {reviews.length === 0 ? (
-            <p className="text-neutral-500 text-sm">
-              No reviews available for this movie.
-            </p>
-          ) : (
-            <div className="space-y-4">
-              {reviews.slice(0, 5).map((review) => (
-                <div
-                  key={review.id}
-                  className="bg-neutral-900/60 rounded-xl p-5 border border-neutral-800/80"
-                >
-                  <div className="flex justify-between items-center mb-3">
-                    <h3 className="font-semibold text-neutral-200">
-                      {review.author}
-                    </h3>
-                    <span className="flex items-center gap-1 text-xs text-yellow-400 bg-neutral-800 px-2.5 py-1 rounded-full border border-neutral-700">
-                      <FiStar size={12} />
-                      {review.author_details?.rating ?? "N/A"}
-                    </span>
-                  </div>
-                  <p className="text-neutral-400 text-sm leading-relaxed line-clamp-4">
-                    {review.content}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+      <ScrollReveal>
+        <CastList cast={cast} />
+      </ScrollReveal>
+
+      <ScrollReveal>
+        <ReviewsSection reviews={reviews} noun="movie" />
       </ScrollReveal>
 
       {/*  SIMILAR MOVIES SECTION  */}
@@ -351,7 +333,7 @@ const MovieDetails = () => {
 
       {/*  TRAILER MODAL  */}
       {isModalOpen && trailerKey && (
-        <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="w-full max-w-4xl rounded-2xl overflow-hidden bg-neutral-900 border border-neutral-800 shadow-2xl">
             <div className="flex justify-between items-center px-6 py-4 border-b border-neutral-800">
               <h3 className="font-semibold text-neutral-200">
